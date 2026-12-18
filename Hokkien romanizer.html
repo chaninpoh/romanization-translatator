@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hokkien romanizer</title>
+<meta name="claude:search" content="A Hokkien romanizer that turns Chinese text, simplified or traditional, into Hokkien romanization such as POJ or Tai-lo. Paste text and see each line with its romanization beneath it or on its own, with tone marks, tone numbers or no tones, and add your own corrections for any character or word. A clean blue-and-white tool with a copy button, like a pinyin converter for Hokkien (Minnan, Taiwanese).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Outfit:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1418);--ink:light-dark(#11181d,#eaf1f4);--mute:light-dark(#5a6870,#a3b2ba);--acc:light-dark(#0b5c86,#5bb8ea);--field:light-dark(#f3f8fb,#16202650);--line:light-dark(#d3e3ec,#2a3a44)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1{font:600 clamp(32px,6vw,48px)/1.05 Outfit,sans-serif;margin:0}
+button,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#0b5c86;color:#fff;padding:28px 16px 24px}
+header div,main{max-width:1240px;margin:0 auto}
+header p{margin:8px 0 0;opacity:.9}
+main{padding:20px 16px 48px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}}
+label{font-weight:700;display:block;margin-bottom:6px}
+textarea{width:100%;min-height:260px;padding:12px;font-size:17px;border:2px solid var(--line);border-radius:10px;background:var(--field);resize:vertical}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+button,select{min-height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:var(--bg);cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.note{color:var(--mute);font-size:13px;margin:0}
+#out{border:2px solid var(--line);border-radius:10px;padding:16px;min-height:260px;background:var(--field)}
+.ln{margin:0 0 18px}
+.zh{font-size:19px}
+.rm{color:var(--acc);font-size:17px}
+#status{color:var(--mute);font-size:14px}
+</style>
+<header><div><h1>Hokkien romanizer</h1><p>Paste Chinese text, simplified or traditional, and get Hokkien romanization line by line.</p></div></header>
+<main>
+<section>
+<label for="in">Chinese text</label>
+<textarea id="in" spellcheck="false">我欲去食饭
+今仔日天气真好</textarea>
+<p class="note">Sample text. Replace it with your own.</p>
+<div class="bar">
+<button class="go" id="run">Romanize</button>
+<button id="clr">Clear</button>
+</div>
+<div class="bar">
+<select id="sys" aria-label="System"><option value="POJ">POJ (Pe̍h-ōe-jī)</option><option value="Tailo">Tâi-lô</option><option value="TLPA">TLPA</option><option value="Zhuyin">Zhuyin</option></select>
+<select id="fmt" aria-label="Tones"><option value="strip">No tones</option><option value="mark">Tone marks</option><option value="number">Tone numbers</option></select>
+<select id="dia" aria-label="Accent"><option value="south">Southern accent</option><option value="north">Northern accent</option><option value="singapore">Singapore accent</option></select>
+<select id="mode" aria-label="Layout"><option value="below">Under each line</option><option value="only">Romanization only</option></select>
+</div>
+<label for="fix" style="margin-top:8px">My corrections</label>
+<textarea id="fix" spellcheck="false" style="min-height:110px">散 = sua
+伴 = pua
+命 = mia
+生 = si
+走 = kia
+院 = gun</textarea>
+<p class="note">One per line, as character = romanization. Words of several characters work too, such as 今仔日 = kin-a-jit. These always win over the dictionary.</p>
+<p id="status">Loading the dictionary…</p>
+</section>
+<section>
+<div class="bar" style="margin-top:0;justify-content:space-between"><label style="margin:0">Result</label><button id="copy">Copy</button></div>
+<div id="out"></div>
+</section>
+</main>
+<script type="module">
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ids=['in','sys','fmt','dia','mode','fix'];
+try{for(const k of ids){const v=localStorage.getItem('hk-'+k);if(v!==null)$(k).value=v}}catch(e){}
+let Converter=null,plain='';
+try{
+  const m=await import('https://cdn.jsdelivr.net/npm/taibun/+esm');
+  Converter=m.Converter||(m.default&&m.default.Converter);
+}catch(e){console.error(e)}
+$('status').textContent=Converter?'Ready. Words with several readings use the dictionary’s usual one.':'The dictionary could not load. Check your connection and reload.';
+
+const BUILTIN=[['散','sua'],['伴','pua'],['命','mia'],['生','si'],['走','kia'],['院','gun']];
+function fixes(){
+  const m=new Map(BUILTIN);
+  for(const l of $('fix').value.split('\n')){
+    const i=l.indexOf('=');if(i<1)continue;
+    const k=l.slice(0,i).trim(),v=l.slice(i+1).trim();
+    if(k&&v)m.set(k,v);
+  }
+  return [...m].sort((a,b)=>b[0].length-a[0].length);
+}
+function conv(c,line,fx){
+  const out=[];let buf='',i=0;
+  const flush=()=>{if(buf.trim())out.push(c.get(buf).trim());buf=''};
+  while(i<line.length){
+    const hit=fx.find(([k])=>line.startsWith(k,i));
+    if(hit){flush();out.push(hit[1]);i+=hit[0].length}
+    else{buf+=line[i];i++}
+  }
+  flush();
+  return out.join(' ');
+}
+function run(){
+  if(!Converter)return;
+  const c=new Converter({system:$('sys').value,dialect:$('dia').value,format:$('fmt').value});
+  const fx=fixes();
+  const mode=$('mode').value,html=[],txt=[];
+  for(const line of $('in').value.split('\n')){
+    if(!line.trim()){html.push('<div class="ln"></div>');txt.push('');continue}
+    let r;try{r=conv(c,line,fx)}catch(e){r='(could not convert this line)'}
+    if(mode==='only'){html.push(`<div class="ln rm">${esc(r)}</div>`);txt.push(r)}
+    else{html.push(`<div class="ln"><div class="zh">${esc(line)}</div><div class="rm">${esc(r)}</div></div>`);txt.push(line,r,'')}
+  }
+  $('out').innerHTML=html.join('');
+  plain=txt.join('\n').trim();
+  try{for(const k of ids)localStorage.setItem('hk-'+k,$(k).value)}catch(e){}
+}
+$('run').addEventListener('click',run);
+for(const k of ['sys','fmt','dia','mode'])$(k).addEventListener('change',run);
+$('fix').addEventListener('change',run);
+$('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))run()});
+$('clr').addEventListener('click',()=>{$('in').value='';$('out').innerHTML='';plain='';$('in').focus()});
+$('copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(plain);$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy failed'}
+  setTimeout(()=>$('copy').textContent='Copy',1500);
+});
+run();
+}
+</script>
+</body>
+</html>

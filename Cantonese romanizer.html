@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cantonese romanizer</title>
+<meta name="claude:search" content="A Cantonese romanizer that turns Chinese text, simplified or traditional, into Jyutping. Paste text and see each line with its romanization, either beneath the line or above each character, with or without tone numbers. A clean red-and-white tool with a copy button, similar to a pinyin converter for Cantonese.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;700&family=Outfit:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16110f);--ink:light-dark(#1a1412,#f4ece8);--mute:light-dark(#6b5f5a,#b3a6a0);--red:light-dark(#c8102e,#ff5a6e);--field:light-dark(#fbf5f2,#221a17);--line:light-dark(#ead9d2,#3a2d28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans HK",system-ui,sans-serif;overflow-x:clip}
+h1{font:600 clamp(32px,6vw,48px)/1.05 Outfit,sans-serif;margin:0}
+button,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--red);color:#fff;padding:28px 16px 24px}
+header div,main{max-width:1240px;margin:0 auto}
+header p{margin:8px 0 0;opacity:.9}
+main{padding:20px 16px 48px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}}
+label{font-weight:700;display:block;margin-bottom:6px}
+textarea{width:100%;min-height:260px;padding:12px;font-size:17px;border:2px solid var(--line);border-radius:10px;background:var(--field);resize:vertical}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+button,select{min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--line);background:var(--bg);cursor:pointer}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.tog{display:flex;align-items:center;gap:8px;min-height:44px}
+.tog input{width:20px;height:20px;accent-color:var(--red)}
+.note{color:var(--mute);font-size:13px;margin:0}
+#out{border:2px solid var(--line);border-radius:10px;padding:16px;min-height:260px;background:var(--field)}
+.ln{margin:0 0 18px}
+.zh{font-size:19px}
+.jp{color:var(--red);font-size:16px;letter-spacing:.01em}
+ruby{font-size:22px;margin:0 2px}
+rt{font-size:12px;color:var(--red);font-family:system-ui,sans-serif}
+#status{color:var(--mute);font-size:14px}
+</style>
+<header><div><h1>Cantonese romanizer</h1><p>Paste Chinese text, simplified or traditional, and get Jyutping line by line.</p></div></header>
+<main>
+<section>
+<label for="in">Chinese text</label>
+<textarea id="in" spellcheck="false">今日天氣好好
+我哋一齊去飲茶啦</textarea>
+<p class="note">Sample text. Replace it with your own.</p>
+<div class="bar">
+<button class="go" id="run">Romanize</button>
+<button id="clr">Clear</button>
+<label class="tog" style="margin:0;font-weight:400"><input type="checkbox" id="tones"> Show tone numbers</label>
+<select id="spell" aria-label="Spelling"><option value="easy">Easy spelling (也 = ya)</option><option value="jp">Jyutping (也 = jaa)</option></select>
+<select id="mode" aria-label="Layout"><option value="below">Romanization under each line</option><option value="ruby">Romanization above each character</option><option value="only">Romanization only</option></select>
+</div>
+<p id="status">Loading the dictionary…</p>
+</section>
+<section>
+<div class="bar" style="margin-top:0;justify-content:space-between"><label style="margin:0">Result</label><button id="copy">Copy</button></div>
+<div id="out"></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
+<script>var exports={};</script>
+<script src="https://unpkg.com/to-jyutping@3.1.1"></script>
+<script>
+window.TJ=(exports&&(exports.default||exports.getJyutpingList&&exports))||null;
+</script>
+<script type="module">
+if(!window.TJ||!window.TJ.getJyutpingList){
+  try{const m=await import('https://cdn.jsdelivr.net/npm/to-jyutping@3.1.1/+esm');window.TJ=m.default||m}catch(e){window.TJ=null}
+}
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toTrad=s=>s;
+try{toTrad=OpenCC.Converter({from:'cn',to:'hk'})}catch(e){}
+const ToJyutping=window.TJ;
+const ready=!!(ToJyutping&&ToJyutping.getJyutpingList);
+$('status').textContent=ready?'Ready. Characters with more than one reading use the most common one.':'The dictionary could not load. Check your connection and reload.';
+try{const s=localStorage.getItem('cr-in');if(s)$('in').value=s;$('tones').checked=localStorage.getItem('cr-t')==='1';$('mode').value=localStorage.getItem('cr-m')||'below';$('spell').value=localStorage.getItem('cr-s')||'easy'}catch(e){}
+
+let plain='';
+function easy(s){
+  const m=s.match(/^([a-z]+?)(\d?)$/);if(!m)return s;
+  let b=m[1];const t=m[2];
+  if(b.startsWith('jyu'))b='yu'+b.slice(3);
+  else if(b[0]==='j')b='y'+b.slice(1);
+  else if(b[0]==='z')b='j'+b.slice(1);
+  else if(b[0]==='c')b='ch'+b.slice(1);
+  b=b.replace(/eo/g,'eu').replace(/oe/g,'eu');
+  b=b.replace(/aa$/,'a');
+  return b+t;
+}
+function conv(line,tones){
+  const pairs=ToJyutping.getJyutpingList(toTrad(line));
+  const orig=[...line];
+  return pairs.map(([c,j],i)=>{
+    let r=j?j.split(' ')[0]:null;
+    if(r&&!tones)r=r.replace(/\d/g,'');
+    if(r&&$('spell').value==='easy')r=easy(r);
+    return [orig[i]??c,r];
+  });
+}
+function run(){
+  if(!ready)return;
+  const tones=$('tones').checked,mode=$('mode').value;
+  const lines=$('in').value.split('\n');
+  const html=[],txt=[];
+  for(const line of lines){
+    if(!line.trim()){html.push('<div class="ln"></div>');txt.push('');continue}
+    const p=conv(line,tones);
+    const rom=p.map(([c,r])=>r??(/\s/.test(c)?'/':c)).join(' ').replace(/(\s*\/\s*)+/g,'  /  ').trim();
+    if(mode==='ruby'){
+      html.push('<div class="ln">'+p.map(([c,r])=>r?`<ruby>${esc(c)}<rt>${esc(r)}</rt></ruby>`:esc(c)).join('')+'</div>');
+      txt.push(line,rom,'');
+    }else if(mode==='only'){
+      html.push(`<div class="ln jp">${esc(rom)}</div>`);txt.push(rom);
+    }else{
+      html.push(`<div class="ln"><div class="zh">${esc(line)}</div><div class="jp">${esc(rom)}</div></div>`);
+      txt.push(line,rom,'');
+    }
+  }
+  $('out').innerHTML=html.join('');
+  plain=txt.join('\n').trim();
+  try{localStorage.setItem('cr-in',$('in').value);localStorage.setItem('cr-t',tones?'1':'0');localStorage.setItem('cr-m',mode);localStorage.setItem('cr-s',$('spell').value)}catch(e){}
+}
+$('run').addEventListener('click',run);
+$('tones').addEventListener('change',run);
+$('mode').addEventListener('change',run);
+$('spell').addEventListener('change',run);
+$('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))run()});
+$('clr').addEventListener('click',()=>{$('in').value='';$('out').innerHTML='';plain='';$('in').focus()});
+$('copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(plain);$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy failed'}
+  setTimeout(()=>$('copy').textContent='Copy',1500);
+});
+run();
+}
+</script>
+</body>
+</html>
