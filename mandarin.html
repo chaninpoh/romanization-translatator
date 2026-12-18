@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandarin romanizer</title>
+<meta name="description" content="Turn Chinese text, simplified or traditional, into Hanyu Pinyin, line by line, with tone marks, tone numbers or no tones.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700&family=Outfit:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1513);--ink:light-dark(#12201b,#e8f2ee);--mute:light-dark(#5a6b65,#a3b5ae);--acc:light-dark(#0f7a5a,#4fd1a5);--field:light-dark(#f3f9f6,#16201c);--line:light-dark(#d3e6de,#2a3a34)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+h1{font:600 clamp(32px,6vw,48px)/1.05 Outfit,sans-serif;margin:0;text-wrap:balance}
+button,select,textarea{font:inherit;color:inherit}
+a,button,select{touch-action:manipulation}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{background:var(--acc);color:#fff;padding:28px 16px 24px}
+header div,main{max-width:1240px;margin:0 auto}
+header p{margin:8px 0 0;opacity:.92}
+header a{color:#fff}
+main{padding:20px 16px 48px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}}
+label{font-weight:700;display:block;margin-bottom:6px}
+textarea{width:100%;min-height:240px;padding:12px;font-size:17px;border:2px solid var(--line);border-radius:10px;background:var(--field);resize:vertical}
+#fix{min-height:90px;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+button,select{min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--line);background:var(--bg);cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.note{color:var(--mute);font-size:13px;margin:4px 0 0}
+#out{border:2px solid var(--line);border-radius:10px;padding:16px;min-height:240px;background:var(--field)}
+.ln{margin:0 0 18px}
+.zh{font-size:19px}
+.py{color:var(--acc);font-size:16px}
+ruby{font-size:22px;margin:0 2px}
+rt{font-size:12px;color:var(--acc);font-family:system-ui,sans-serif}
+#status{color:var(--mute);font-size:14px}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:700;min-height:32px}
+</style>
+</head>
+<body>
+<header><div><h1>Mandarin romanizer</h1><p>Paste Chinese text, simplified or traditional, and get Hanyu Pinyin line by line. <a href="./">All translators</a></p></div></header>
+<main>
+<section>
+<label for="in">Chinese text</label>
+<textarea id="in" spellcheck="false">今天天气很好
+我们一起去喝茶吧</textarea>
+<p class="note">Sample text. Replace it with your own. Press Ctrl+Enter or Romanize to convert.</p>
+<div class="bar">
+<button class="go" id="run">Romanize</button>
+<button id="clr">Clear</button>
+<select id="tone" aria-label="Tones"><option value="symbol">Tone marks (nǐ hǎo)</option><option value="num">Tone numbers (ni3 hao3)</option><option value="none">No tones (ni hao)</option></select>
+<select id="mode" aria-label="Layout"><option value="below">Pinyin under each line</option><option value="ruby">Pinyin above each character</option><option value="only">Pinyin only</option></select>
+</div>
+<details>
+<summary>My corrections</summary>
+<label for="fix" style="font-weight:400;margin-top:8px">One per line, as <code>characters = pinyin</code>. Words work too, for example <code>银行 = yín háng</code>.</label>
+<textarea id="fix" spellcheck="false" placeholder="长 = zhǎng"></textarea>
+</details>
+<p id="status">Loading the dictionary…</p>
+</section>
+<section>
+<div class="bar" style="margin-top:0;justify-content:space-between"><label style="margin:0">Result</label><button id="copy">Copy</button></div>
+<div id="out" aria-live="polite"></div>
+</section>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let PP=null;
+try{PP=await import('https://cdn.jsdelivr.net/npm/pinyin-pro@3/+esm')}catch(e){}
+const ready=!!(PP&&PP.pinyin);
+$('status').textContent=ready?'Ready. Characters with several readings are read from context.':'The dictionary could not load. Check your connection and reload.';
+try{
+  const s=localStorage.getItem('mr-in');if(s)$('in').value=s;
+  $('tone').value=localStorage.getItem('mr-t')||'symbol';
+  $('mode').value=localStorage.getItem('mr-m')||'below';
+  $('fix').value=localStorage.getItem('mr-f')||'';
+}catch(e){}
+
+let plain='',lastFix=null;
+function applyFixes(){
+  const txt=$('fix').value;
+  if(txt===lastFix)return;lastFix=txt;
+  const map={};
+  for(const raw of txt.split('\n')){
+    const m=raw.split('=');if(m.length<2)continue;
+    const k=m[0].trim(),v=m.slice(1).join('=').trim();
+    if(k&&v)map[k]=v;
+  }
+  try{PP.clearCustomPinyin&&PP.clearCustomPinyin();PP.customPinyin(map)}catch(e){}
+}
+function conv(line){
+  const toneType=$('tone').value;
+  return PP.pinyin(line,{type:'all',toneType,nonZh:'spaced'}).map(o=>[o.origin,o.isZh?o.pinyin:null]);
+}
+function run(){
+  if(!ready)return;
+  applyFixes();
+  const mode=$('mode').value;
+  const html=[],txt=[];
+  for(const line of $('in').value.split('\n')){
+    if(!line.trim()){html.push('<div class="ln"></div>');txt.push('');continue}
+    const p=conv(line);
+    const rom=p.map(([c,r])=>r??(/\s/.test(c)?'/':c)).join(' ').replace(/(\s*\/\s*)+/g,'  /  ').trim();
+    if(mode==='ruby'){
+      html.push('<div class="ln">'+p.map(([c,r])=>r?`<ruby>${esc(c)}<rt>${esc(r)}</rt></ruby>`:esc(c)).join('')+'</div>');
+      txt.push(line,rom,'');
+    }else if(mode==='only'){
+      html.push(`<div class="ln py">${esc(rom)}</div>`);txt.push(rom);
+    }else{
+      html.push(`<div class="ln"><div class="zh">${esc(line)}</div><div class="py">${esc(rom)}</div></div>`);
+      txt.push(line,rom,'');
+    }
+  }
+  $('out').innerHTML=html.join('');
+  plain=txt.join('\n').trim();
+  try{localStorage.setItem('mr-in',$('in').value);localStorage.setItem('mr-t',$('tone').value);localStorage.setItem('mr-m',mode);localStorage.setItem('mr-f',$('fix').value)}catch(e){}
+}
+$('run').addEventListener('click',run);
+$('tone').addEventListener('change',run);
+$('mode').addEventListener('change',run);
+$('fix').addEventListener('change',run);
+$('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))run()});
+$('clr').addEventListener('click',()=>{$('in').value='';$('out').innerHTML='';plain='';$('in').focus()});
+$('copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(plain);$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy failed'}
+  setTimeout(()=>$('copy').textContent='Copy',1500);
+});
+run();
+</script>
+</body>
+</html>
