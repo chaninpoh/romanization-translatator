@@ -16,7 +16,7 @@ button,select,textarea{font:inherit;color:inherit}
 a,button,select{touch-action:manipulation}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-header{background:var(--acc);color:#fff;padding:28px 16px 24px}
+header{background:#0f7a5a;color:#fff;padding:28px 16px 24px}
 header div,main{max-width:1240px;margin:0 auto}
 header p{margin:8px 0 0;opacity:.92}
 header a{color:#fff}
@@ -51,7 +51,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <div class="bar">
 <button class="go" id="run">Romanize</button>
 <button id="clr">Clear</button>
-<select id="tone" aria-label="Tones"><option value="symbol">Tone marks (nǐ hǎo)</option><option value="num">Tone numbers (ni3 hao3)</option><option value="none">No tones (ni hao)</option></select>
+<select id="tone" aria-label="Tones"><option value="symbol">Tone marks (nǐ hǎo)</option><option value="num">Tone numbers (ni3 hao3, neutral = 5)</option><option value="none">No tones (ni hao)</option></select>
 <select id="mode" aria-label="Layout"><option value="below">Pinyin under each line</option><option value="ruby">Pinyin above each character</option><option value="only">Pinyin only</option></select>
 </div>
 <details>
@@ -66,10 +66,13 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <div id="out" aria-live="polite"></div>
 </section>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
 <script type="module">
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let PP=null;
+let toSimp=s=>s;
+try{toSimp=OpenCC.Converter({from:'hk',to:'cn'})}catch(e){}
 try{PP=await import('https://cdn.jsdelivr.net/npm/pinyin-pro@3/+esm')}catch(e){}
 const ready=!!(PP&&PP.pinyin);
 $('status').textContent=ready?'Ready. Characters with several readings are read from context.':'The dictionary could not load. Check your connection and reload.';
@@ -94,7 +97,14 @@ function applyFixes(){
 }
 function conv(line){
   const toneType=$('tone').value;
-  return PP.pinyin(line,{type:'all',toneType,nonZh:'spaced'}).map(o=>[o.origin,o.isZh?o.pinyin:null]);
+  const orig=[...line];
+  const simp=toSimp(line);
+  const src=[...simp].length===orig.length?simp:line;
+  return PP.pinyin(src,{type:'all',toneType,nonZh:'spaced'}).map((o,i)=>{
+    let r=o.isZh?o.pinyin:null;
+    if(r&&toneType==='num')r=r.replace(/0$/,'5');
+    return [orig[i]??o.origin,r];
+  });
 }
 function run(){
   if(!ready)return;
