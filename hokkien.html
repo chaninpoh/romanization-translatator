@@ -106,7 +106,7 @@ try{
 }catch(e){console.error(e)}
 $('status').textContent=Converter?'Ready. Words with several readings use the dictionary’s usual one.':'The dictionary could not load. Check your connection and reload.';
 
-const BUILTIN=[['散','sua'],['伴','pua'],['命','mia'],['生','si'],['走','kia'],['院','gun']];
+const BUILTIN=[['散','sua'],['伴','pua'],['命','mia'],['生','si'],['走','kia'],['院','gun'],['不','mm'],['没','boh'],['沒','boh'],['悔','hui'],['忍','jin'],['谁','sia'],['誰','sia'],['要','boeh'],['反','huan']];
 function fixes(){
   const m=new Map(BUILTIN);
   for(const l of $('fix').value.split('\n')){
